@@ -2,6 +2,7 @@ import {
   getGraphPoints,
   buildLinePath,
   getMidlineY,
+  getDotPositionPercent,
   GRAPH_DEFAULTS,
 } from "../lib/evalGraphGeometry.js";
 import { EVAL_CLAMP_CP } from "../lib/evalSeries.js";
@@ -285,6 +286,29 @@ assert(
   JSON.stringify(original) === JSON.stringify(originalCopy),
   "getGraphPoints does not mutate input array or its elements"
 );
+
+// ----------------------------------------------------------------
+// [Test 12] getDotPositionPercent
+// ----------------------------------------------------------------
+console.log("\n[Test 12] getDotPositionPercent");
+
+const posCenter = getDotPositionPercent(300, 80, LAYOUT);
+assert(approxEq(posCenter.leftPct, 50), "300 / 600 gives 50% leftPct");
+assert(approxEq(posCenter.topPct, 50), "80 / 160 gives 50% topPct");
+
+const posOrigin = getDotPositionPercent(0, 0, LAYOUT);
+assert(posOrigin.leftPct === 0 && posOrigin.topPct === 0, "0, 0 gives 0%, 0%");
+
+const posCorner = getDotPositionPercent(600, 160, LAYOUT);
+assert(posCorner.leftPct === 100 && posCorner.topPct === 100, "600, 160 gives 100%, 100%");
+
+const posDefault = getDotPositionPercent(300, 80);
+assert(posDefault !== null && posDefault.leftPct === 50 && posDefault.topPct === 50, "Uses default layout when omitted");
+
+assert(getDotPositionPercent(null, 80) === null, "Returns null for null x");
+assert(getDotPositionPercent(300, undefined) === null, "Returns null for undefined y");
+assert(getDotPositionPercent(NaN, 80) === null, "Returns null for NaN");
+assert(getDotPositionPercent(300, Infinity) === null, "Returns null for Infinity");
 
 // ----------------------------------------------------------------
 // Summary

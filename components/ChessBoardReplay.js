@@ -7,6 +7,7 @@ import { getCategoryConfig } from "@/lib/categoryStyles";
 import MoveExplanationCard from "@/components/MoveExplanationCard";
 import { getCompareData } from "@/lib/bestMoveArrows";
 import { toBoardArrows, getCompareCaption, getCompareLegend } from "@/lib/compareView";
+import { shouldIgnoreShortcut } from "@/lib/shortcutGuard";
 
 export default function ChessBoardReplay({
   game,
@@ -142,8 +143,8 @@ export default function ChessBoardReplay({
   // Keyboard navigation (ArrowLeft = previous, ArrowRight = next, Home = first, End = last)
   useEffect(() => {
     const handleKeyDown = (e) => {
-      // Avoid intercepting keystrokes if the user is typing in an input/textarea
-      if (["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) {
+      // Avoid intercepting keystrokes if the user is typing in a text field
+      if (shouldIgnoreShortcut(document.activeElement)) {
         return;
       }
 

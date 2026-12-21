@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useMemo } from "react";
-import { getGraphPoints, buildLinePath, getMidlineY } from "@/lib/evalGraphGeometry";
+import { getGraphPoints, buildLinePath, getMidlineY, getDotPositionPercent } from "@/lib/evalGraphGeometry";
 import { EVAL_CLAMP_CP } from "@/lib/evalSeries";
 import {
   getSeriesIndexFromX,
@@ -283,24 +283,6 @@ export default function EvalGraph({ series, currentIndex, onSelectIndex }) {
           />
         )}
 
-        {/* Category Markers: Brilliant, Mistake, Blunder (pointer-events: none, small circles) */}
-        {markerPoints.map((m) => {
-          const color = CATEGORY_COLORS[m.category] || { fill: "#71717a", stroke: "#18181b" };
-          return (
-            <circle
-              key={`marker-${m.index}`}
-              cx={m.x}
-              cy={m.y}
-              r={2.5}
-              fill={color.fill}
-              stroke={color.stroke}
-              strokeWidth={1}
-              style={{ pointerEvents: "none" }}
-              aria-hidden="true"
-            />
-          );
-        })}
-
         {/* Hover guide line — distinct from amber marker */}
         {hoverPoint && (
           <line
@@ -315,37 +297,17 @@ export default function EvalGraph({ series, currentIndex, onSelectIndex }) {
           />
         )}
 
-        {/* Current position marker — amber vertical line + dot */}
+        {/* Current position marker — amber vertical line */}
         {markerPoint && (
-          <g style={{ pointerEvents: "none" }}>
-            <line
-              x1={markerPoint.x}
-              y1={PADDING}
-              x2={markerPoint.x}
-              y2={VIEW_HEIGHT - PADDING}
-              strokeWidth={1.5}
-              vectorEffect="non-scaling-stroke"
-              className="stroke-amber-400 dark:stroke-amber-400"
-              opacity={0.85}
-            />
-            <circle
-              cx={markerPoint.x}
-              cy={markerPoint.y}
-              r={4}
-              strokeWidth={2}
-              className="fill-amber-400 stroke-zinc-900 dark:fill-amber-400 dark:stroke-zinc-950"
-            />
-          </g>
-        )}
-
-        {/* Hover dot on the eval line */}
-        {hoverPoint && (
-          <circle
-            cx={hoverPoint.x}
-            cy={hoverPoint.y}
-            r={3}
+          <line
+            x1={markerPoint.x}
+            y1={PADDING}
+            x2={markerPoint.x}
+            y2={VIEW_HEIGHT - PADDING}
             strokeWidth={1.5}
-            className="fill-sky-400 stroke-zinc-900 dark:fill-sky-300 dark:stroke-zinc-950"
+            vectorEffect="non-scaling-stroke"
+            className="stroke-amber-400 dark:stroke-amber-400"
+            opacity={0.85}
             style={{ pointerEvents: "none" }}
           />
         )}
@@ -372,6 +334,58 @@ export default function EvalGraph({ series, currentIndex, onSelectIndex }) {
           +B
         </text>
       </svg>
+
+      {/* Category Markers: HTML overlays to prevent aspect ratio distortion across viewport widths */}
+      {markerPoints.map((m) => {
+        const color = CATEGORY_COLORS[m.category] || { fill: "#71717a", stroke: "#18181b" };
+        const pos = getDotPositionPercent(m.x, m.y, LAYOUT);
+        if (!pos) return null;
+        return (
+          <div
+            key={`marker-${m.index}`}
+            className="pointer-events-none absolute w-[5px] h-[5px] rounded-full -translate-x-1/2 -translate-y-1/2 z-10"
+            style={{
+              left: `${pos.leftPct}%`,
+              top: `${pos.topPct}%`,
+              backgroundColor: color.fill,
+              border: `1px solid ${color.stroke}`,
+            }}
+            aria-hidden="true"
+          />
+        );
+      })}
+
+      {/* Current position marker dot: HTML overlay */}
+      {markerPoint && (() => {
+        const pos = getDotPositionPercent(markerPoint.x, markerPoint.y, LAYOUT);
+        if (!pos) return null;
+        return (
+          <div
+            className="pointer-events-none absolute w-2 h-2 rounded-full -translate-x-1/2 -translate-y-1/2 bg-amber-400 border-2 border-zinc-900 dark:border-zinc-950 z-20"
+            style={{
+              left: `${pos.leftPct}%`,
+              top: `${pos.topPct}%`,
+            }}
+            aria-hidden="true"
+          />
+        );
+      })()}
+
+      {/* Hover dot on the eval line: HTML overlay */}
+      {hoverPoint && (() => {
+        const pos = getDotPositionPercent(hoverPoint.x, hoverPoint.y, LAYOUT);
+        if (!pos) return null;
+        return (
+          <div
+            className="pointer-events-none absolute w-1.5 h-1.5 rounded-full -translate-x-1/2 -translate-y-1/2 bg-sky-400 dark:bg-sky-300 border-[1.5px] border-zinc-900 dark:border-zinc-950 z-20"
+            style={{
+              left: `${pos.leftPct}%`,
+              top: `${pos.topPct}%`,
+            }}
+            aria-hidden="true"
+          />
+        );
+      })()}
     </div>
   );
 }
