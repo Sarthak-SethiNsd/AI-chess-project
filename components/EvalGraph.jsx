@@ -49,6 +49,28 @@ export default function EvalGraph({ series, currentIndex, onSelectIndex }) {
   // Guard: need at least 2 points to draw a meaningful line
   const isValidSeries = Array.isArray(series) && series.length >= 2;
 
+  const points = useMemo(
+    () => (isValidSeries ? getGraphPoints(series, LAYOUT) : []),
+    [isValidSeries, series]
+  );
+
+  // Category markers (Brilliant, Mistake, Blunder)
+  const markerPoints = useMemo(() => {
+    if (!isValidSeries) return [];
+    return getMarkerPoints(series, points);
+  }, [isValidSeries, series, points]);
+
+  // Screen reader counts for blunders, mistakes, brilliant moves
+  const categoryCounts = useMemo(() => {
+    const counts = { Blunder: 0, Mistake: 0, Brilliant: 0 };
+    markerPoints.forEach((m) => {
+      if (counts[m.category] !== undefined) {
+        counts[m.category]++;
+      }
+    });
+    return counts;
+  }, [markerPoints]);
+
   if (!isValidSeries) {
     return (
       <div
@@ -62,24 +84,7 @@ export default function EvalGraph({ series, currentIndex, onSelectIndex }) {
   }
 
   const midY = getMidlineY(LAYOUT);
-  const points = getGraphPoints(series, LAYOUT);
   const linePath = buildLinePath(points);
-
-  // Category markers (Brilliant, Mistake, Blunder)
-  const markerPoints = useMemo(() => {
-    return getMarkerPoints(series, points);
-  }, [series, points]);
-
-  // Screen reader counts for blunders, mistakes, brilliant moves
-  const categoryCounts = useMemo(() => {
-    const counts = { Blunder: 0, Mistake: 0, Brilliant: 0 };
-    markerPoints.forEach((m) => {
-      if (counts[m.category] !== undefined) {
-        counts[m.category]++;
-      }
-    });
-    return counts;
-  }, [markerPoints]);
 
   const ariaDescription = formatGraphAriaDescription(categoryCounts);
 
@@ -173,7 +178,7 @@ export default function EvalGraph({ series, currentIndex, onSelectIndex }) {
     <div
       ref={containerRef}
       className={[
-        "relative w-full max-w-full select-none overflow-hidden",
+        "relative w-full max-w-full select-none",
         typeof onSelectIndex === "function" ? "cursor-pointer" : "",
       ]
         .filter(Boolean)
@@ -199,6 +204,7 @@ export default function EvalGraph({ series, currentIndex, onSelectIndex }) {
         </div>
       )}
 
+      <div className="relative w-full overflow-hidden rounded-lg">
       <svg
         viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
         width="100%"
@@ -386,6 +392,7 @@ export default function EvalGraph({ series, currentIndex, onSelectIndex }) {
           />
         );
       })()}
+      </div>
     </div>
   );
 }

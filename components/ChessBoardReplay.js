@@ -65,11 +65,13 @@ export default function ChessBoardReplay({
 
   // Compare mode ends whenever current move changes by any means (keyboard, click, replay buttons)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- end compare mode whenever currentMoveIndex changes from any source
     setIsComparing(false);
   }, [currentMoveIndex]);
 
   // Reset state if a new game is loaded or cleared
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset replay UI state when a new game object is loaded
     setCurrentMoveIndex(-1);
     setExplanationsCache({});
     setExplainError(null);
