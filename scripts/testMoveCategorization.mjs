@@ -1,6 +1,6 @@
 import { loadGameFromPgn } from "../lib/chessEngine.js";
 import { analyseGame } from "../lib/gameAnalysis.js";
-import { categorizeGame, MOVE_CATEGORIES } from "../lib/moveCategorization.js";
+import { categorizeGame, MOVE_CATEGORIES, MAX_AVERAGED_LOSS_CP } from "../lib/moveCategorization.js";
 import { terminateStockfish } from "../lib/stockfishEngine.js";
 
 // ----------------------------------------------------------------
@@ -97,11 +97,23 @@ async function runTests() {
       sum1.black.accuracy >= 0 && sum1.black.accuracy <= 100 ? "PASS" : "FAIL"
     );
 
+    // 6. Average eval loss clamps per-move mate swings at MAX_AVERAGED_LOSS_CP (1000)
+    const rawNf6DropUnchanged = moveNf6.evalDrop > MAX_AVERAGED_LOSS_CP;
+    const blackAvgClamped = sum1.black.averageEvalDrop <= MAX_AVERAGED_LOSS_CP;
+    console.log(`  Per-move evalDrop on 3... Nf6 stays unclamped (${moveNf6.evalDrop} > ${MAX_AVERAGED_LOSS_CP}):`,
+      rawNf6DropUnchanged ? "PASS" : "FAIL"
+    );
+    console.log(`  Black averageEvalDrop (${sum1.black.averageEvalDrop} cp) <= ${MAX_AVERAGED_LOSS_CP} cp:`,
+      blackAvgClamped ? "PASS" : "FAIL"
+    );
+
     if (
       evals1.length !== game1.totalMoves ||
       categorySum1 !== game1.totalMoves ||
       moveNf6.category !== MOVE_CATEGORIES.BLUNDER ||
-      moveQxf7.category !== MOVE_CATEGORIES.BEST
+      moveQxf7.category !== MOVE_CATEGORIES.BEST ||
+      !rawNf6DropUnchanged ||
+      !blackAvgClamped
     ) {
       throw new Error("Scholar's Mate categorization assertions failed.");
     }
