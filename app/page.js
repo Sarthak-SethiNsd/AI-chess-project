@@ -431,6 +431,7 @@ export default function Home() {
                 game={loadedGame}
                 orientation={userColor}
                 categorizedEvaluations={categorizedData?.evaluations || []}
+                analysisStatus={isAnalyzing ? "running" : analysisError ? "error" : "done"}
                 userRating={userRating}
                 explanationLanguage={explanationLanguage}
                 onPositionChange={(moveIdx) => setCurrentPositionIndex(moveIdx + 1)}

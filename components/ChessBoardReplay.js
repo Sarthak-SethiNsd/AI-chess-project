@@ -8,11 +8,13 @@ import MoveExplanationCard from "@/components/MoveExplanationCard";
 import { getCompareData } from "@/lib/bestMoveArrows";
 import { toBoardArrows, getCompareCaption, getCompareLegend } from "@/lib/compareView";
 import { shouldIgnoreShortcut } from "@/lib/shortcutGuard";
+import { formatMoveLoss } from "@/lib/moveLossFormat";
 
 export default function ChessBoardReplay({
   game,
   orientation = "white",
   categorizedEvaluations = [],
+  analysisStatus = "done",
   userRating = null,
   explanationLanguage = "English",
   onPositionChange = null,
@@ -53,10 +55,11 @@ export default function ChessBoardReplay({
     return isCompareActive ? getCompareLegend(compareData) : [];
   }, [isCompareActive, compareData]);
 
-  // AI Explanation cache: { [moveIndex]: ExplanationData }
+  // Per-move AI explanation state (keyed by moveIndex) and session guard for stale responses
   const [explanationsCache, setExplanationsCache] = useState({});
-  const [isExplaining, setIsExplaining] = useState(false);
-  const [explainError, setExplainError] = useState(null);
+  const [explainingByMove, setExplainingByMove] = useState({});
+  const [explainErrorByMove, setExplainErrorByMove] = useState({});
+  const explainSessionIdRef = useRef(0);
 
   // Notify parent of position change (-1 = start position, i = after move i)
   useEffect(() => {
@@ -65,30 +68,49 @@ export default function ChessBoardReplay({
 
   // Compare mode ends whenever current move changes by any means (keyboard, click, replay buttons)
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- end compare mode whenever currentMoveIndex changes from any source
     setIsComparing(false);
   }, [currentMoveIndex]);
 
   // Reset state if a new game is loaded or cleared
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset replay UI state when a new game object is loaded
+    explainSessionIdRef.current++;
     setCurrentMoveIndex(-1);
     setExplanationsCache({});
-    setExplainError(null);
+    setExplainingByMove({});
+    setExplainErrorByMove({});
     setIsComparing(false);
     setShowArrows(true);
   }, [game]);
 
-  // Reset compare mode and showArrows if analysis data changes (re-analysis)
+  // Reset compare mode, showArrows, and cached explanations if analysis data changes (re-analysis)
   // Track previous reference to avoid spurious resets if an empty array [] was passed on parent re-render
   const prevEvaluationsRef = useRef(categorizedEvaluations);
   useEffect(() => {
     if (prevEvaluationsRef.current !== categorizedEvaluations) {
       prevEvaluationsRef.current = categorizedEvaluations;
+      explainSessionIdRef.current++;
       setIsComparing(false);
       setShowArrows(true);
+      setExplanationsCache({});
+      setExplainingByMove({});
+      setExplainErrorByMove({});
     }
   }, [categorizedEvaluations]);
+
+  // Invalidate cached explanations if rating or language changes
+  const prevCalibrationRef = useRef({ userRating, explanationLanguage });
+  useEffect(() => {
+    if (
+      prevCalibrationRef.current.userRating !== userRating ||
+      prevCalibrationRef.current.explanationLanguage !== explanationLanguage
+    ) {
+      prevCalibrationRef.current = { userRating, explanationLanguage };
+      explainSessionIdRef.current++;
+      setExplanationsCache({});
+      setExplainingByMove({});
+      setExplainErrorByMove({});
+    }
+  }, [userRating, explanationLanguage]);
 
   // External jump: when jumpRequest has a valid moveIndex and a new id, jump to that move.
   // A ref tracks the last applied request ID so repeated requests to the same moveIndex
@@ -169,20 +191,25 @@ export default function ChessBoardReplay({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleFirst, handlePrev, handleNext, handleLast]);
 
-  // AI Move Explanation Fetcher with in-component caching
+  // AI Move Explanation Fetcher with per-move state, caching, and stale-response guard
   const handleExplainMove = async (targetIndex = currentMoveIndex) => {
     if (targetIndex < 0 || !categorizedEvaluations?.length || !categorizedEvaluations[targetIndex]) {
       return;
     }
 
-    // Return immediately if already cached
-    if (explanationsCache[targetIndex]) {
+    // Return immediately if already cached or already in flight for this move
+    if (explanationsCache[targetIndex] || explainingByMove[targetIndex]) {
       return;
     }
 
+    const sessionId = explainSessionIdRef.current;
     const moveEval = categorizedEvaluations[targetIndex];
-    setIsExplaining(true);
-    setExplainError(null);
+    setExplainingByMove((prev) => ({ ...prev, [targetIndex]: true }));
+    setExplainErrorByMove((prev) => {
+      const next = { ...prev };
+      delete next[targetIndex];
+      return next;
+    });
 
     try {
       const payload = {
@@ -208,15 +235,26 @@ export default function ChessBoardReplay({
       }
 
       const data = await res.json();
+      if (explainSessionIdRef.current !== sessionId) return;
       setExplanationsCache((prev) => ({
         ...prev,
         [targetIndex]: data,
       }));
     } catch (err) {
+      if (explainSessionIdRef.current !== sessionId) return;
       console.error("AI Move explanation error:", err);
-      setExplainError(err?.message || "Failed to generate explanation. Please try again.");
+      setExplainErrorByMove((prev) => ({
+        ...prev,
+        [targetIndex]: err?.message || "Failed to generate explanation. Please try again.",
+      }));
     } finally {
-      setIsExplaining(false);
+      if (explainSessionIdRef.current === sessionId) {
+        setExplainingByMove((prev) => {
+          const next = { ...prev };
+          delete next[targetIndex];
+          return next;
+        });
+      }
     }
   };
 
@@ -408,25 +446,41 @@ export default function ChessBoardReplay({
                           ? "Piece Sacrifice!"
                           : "Top Engine Move"}
                       </span>
-                    ) : currentMoveEval.evalDrop > 0 ? (
-                      <span className="text-zinc-600 dark:text-zinc-300">
-                        Loss:{" "}
-                        <strong className="text-red-600 dark:text-red-400 font-mono">
-                          -{(currentMoveEval.evalDrop / 100).toFixed(1)}
-                        </strong>{" "}
-                        pawns
-                        {currentMoveEval.evalBefore?.bestMove?.san &&
-                          currentMoveEval.evalBefore.bestMove.san !== currentMove?.san && (
-                            <span className="block text-[11px] text-zinc-400">
-                              Best: {currentMoveEval.evalBefore.bestMove.san}
-                            </span>
+                    ) : (() => {
+                      const lossInfo = formatMoveLoss(currentMoveEval);
+                      if (lossInfo.kind === "none") {
+                        return <span className="text-zinc-400">{lossInfo.text}</span>;
+                      }
+                      return (
+                        <span className="text-zinc-600 dark:text-zinc-300">
+                          {lossInfo.kind === "cp" ? (
+                            <>
+                              Loss:{" "}
+                              <strong className="text-red-600 dark:text-red-400 font-mono">
+                                -{(currentMoveEval.evalDrop / 100).toFixed(1)}
+                              </strong>{" "}
+                              pawns
+                            </>
+                          ) : (
+                            <strong className="text-red-600 dark:text-red-400 font-medium">
+                              {lossInfo.text}
+                            </strong>
                           )}
-                      </span>
-                    ) : (
-                      <span className="text-zinc-400">Neutral</span>
-                    )
-                  ) : (
+                          {currentMoveEval.evalBefore?.bestMove?.san &&
+                            currentMoveEval.evalBefore.bestMove.san !== currentMove?.san && (
+                              <span className="block text-[11px] text-zinc-400">
+                                Best: {currentMoveEval.evalBefore.bestMove.san}
+                              </span>
+                            )}
+                        </span>
+                      );
+                    })()
+                  ) : analysisStatus === "running" ? (
                     <span className="text-zinc-400">Analyzing...</span>
+                  ) : analysisStatus === "error" ? (
+                    <span className="text-red-600 dark:text-red-400 font-medium">Analysis failed</span>
+                  ) : (
+                    <span className="text-zinc-400">Analysis unavailable</span>
                   )}
                 </div>
               </div>
@@ -512,11 +566,12 @@ export default function ChessBoardReplay({
               moveSan={currentMove?.san}
               category={currentMoveEval?.category}
               explanation={explanationsCache[currentMoveIndex]}
-              isLoading={isExplaining}
-              error={explainError}
+              isLoading={Boolean(explainingByMove[currentMoveIndex])}
+              error={explainErrorByMove[currentMoveIndex] || null}
               onExplainClick={() => handleExplainMove(currentMoveIndex)}
               explanationLanguage={explanationLanguage}
               userRating={userRating}
+              canExplain={Boolean(currentMoveEval)}
             />
           )}
         </div>

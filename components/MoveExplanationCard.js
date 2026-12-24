@@ -13,6 +13,7 @@ export default function MoveExplanationCard({
   onExplainClick,
   explanationLanguage = "English",
   userRating = null,
+  canExplain = true,
 }) {
   const [isExpanded, setIsExpanded] = useState(true);
 
@@ -46,12 +47,20 @@ export default function MoveExplanationCard({
           <button
             type="button"
             onClick={onExplainClick}
-            className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 transition-all cursor-pointer shadow-xs flex items-center gap-1.5 active:scale-98"
+            disabled={!canExplain}
+            className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer shadow-xs flex items-center gap-1.5 active:scale-98"
           >
             <span>💡</span>
             <span>{isHindi ? "यह चाल समझें" : "Explain this move"}</span>
           </button>
         </div>
+        {!canExplain && (
+          <p className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+            {isHindi
+              ? "इस चाल के लिए विश्लेषण उपलब्ध नहीं है"
+              : "Analysis is not available for this move"}
+          </p>
+        )}
       </div>
     );
   }
@@ -176,8 +185,8 @@ export default function MoveExplanationCard({
                 <span>{isHindi ? "क्या बेहतर था" : "What Was Better"}</span>
               </span>
               {explanation.bestMoveSan && (
-                <span className="font-mono text-xs px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800 lowercase">
-                  best: <strong className="uppercase">{explanation.bestMoveSan}</strong>
+                <span className="font-mono text-xs px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800 normal-case">
+                  best: <strong>{explanation.bestMoveSan}</strong>
                 </span>
               )}
             </div>
